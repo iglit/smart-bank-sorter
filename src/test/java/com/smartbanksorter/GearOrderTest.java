@@ -1,6 +1,7 @@
 package com.smartbanksorter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,6 +21,7 @@ public class GearOrderTest
 	private final Map<String, ItemEquipmentStats> stats = new HashMap<>();
 	private final Map<String, Long> prices = new HashMap<>();
 	private final Set<String> untradeable = new HashSet<>();
+	private final Set<String> optional = new HashSet<>();
 	private final Map<String, Integer> levels = new HashMap<>();
 	private final Sets sets = new Sets(UserRules.parse("Blood moon: blood moon*\n"
 		+ "Dharok's: Dharok's helm*, Dharok's platebody*, Dharok's platelegs*, Dharok's greataxe*\n"
@@ -94,6 +96,12 @@ public class GearOrderTest
 		public String set(String item)
 		{
 			return sets.match0(item);
+		}
+
+		@Override
+		public boolean optional(String item)
+		{
+			return optional.contains(item);
 		}
 	};
 	private final Map<String, Integer> wieldLevels = new HashMap<>();
@@ -272,6 +280,39 @@ public class GearOrderTest
 	{
 		return ItemEquipmentStats.builder().slot(slot.getSlotIdx()).astab(stab).aslash(slash).acrush(crush).str(str)
 			.aspeed(speed).isTwoHanded(twoHanded).build();
+	}
+
+	@Test
+	public void anotherStylesGearShowsOnlyWhereAnOutfitWearsIt()
+	{
+		stats.put("Abyssal whip", melee(EquipmentInventorySlot.WEAPON, 0, 82, 0, 82, 4, false));
+		stats.put("Dragon scimitar", melee(EquipmentInventorySlot.WEAPON, 0, 67, 0, 66, 4, false));
+		add("Helm of neitiznot", EquipmentInventorySlot.HEAD, 3, 30, 50_000);
+		add("Rune full helm", EquipmentInventorySlot.HEAD, 0, 30, 20_000);
+		add("Fire cape", EquipmentInventorySlot.CAPE, 4, 11, 0);
+		add("Obsidian cape", EquipmentInventorySlot.CAPE, 0, 9, 0);
+		add("Amulet of fury", EquipmentInventorySlot.AMULET, 8, 15, 2_000_000);
+		add("Amulet of power", EquipmentInventorySlot.AMULET, 6, 6, 2_000);
+		add("Fighter torso", EquipmentInventorySlot.BODY, 4, 70, 0);
+		add("Rune platebody", EquipmentInventorySlot.BODY, 0, 80, 38_000);
+		add("Dragon platelegs", EquipmentInventorySlot.LEGS, 0, 60, 160_000);
+		add("Rune platelegs", EquipmentInventorySlot.LEGS, 0, 50, 38_000);
+		add("Dragon boots", EquipmentInventorySlot.BOOTS, 4, 17, 200_000);
+		add("Spiked boots", EquipmentInventorySlot.BOOTS, 2, 2, 5_000);
+		// Ranged gear offered to Melee: Aranea boots' strength beats Spiked boots for the second outfit; Snakeskin
+		// boots help neither outfit, so they don't show.
+		add("Aranea boots", EquipmentInventorySlot.BOOTS, 4, 6, 650_000);
+		add("Snakeskin boots", EquipmentInventorySlot.BOOTS, 1, 3, 1_000);
+		optional.addAll(Arrays.asList("Aranea boots", "Snakeskin boots"));
+
+		List<List<String>> order = order(true, "Abyssal whip", "Dragon scimitar", "Helm of neitiznot", "Rune full helm",
+			"Fire cape", "Obsidian cape", "Amulet of fury", "Amulet of power", "Fighter torso", "Rune platebody",
+			"Dragon platelegs", "Rune platelegs", "Dragon boots", "Spiked boots", "Aranea boots", "Snakeskin boots");
+		assertEquals(Arrays.asList("Abyssal whip", "Dragon scimitar"), order.get(0));
+		List<String> boots = order.stream().filter(row -> row.contains("Dragon boots")).findFirst().orElse(null);
+		assertEquals(new HashSet<>(Arrays.asList("Dragon boots", "Aranea boots")), new HashSet<>(boots));
+		assertTrue(order.stream().anyMatch(row -> row.contains("Spiked boots")));
+		assertFalse(order.stream().anyMatch(row -> row.contains("Snakeskin boots")));
 	}
 
 	@Test

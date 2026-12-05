@@ -50,6 +50,9 @@ final class GearOrder
 
 		/** Set-effect set name, or null. */
 		String set(T item);
+
+		/** Shown only if an outfit wears it: another style's gear offered to this style's outfits. */
+		boolean optional(T item);
 	}
 
 	// Head-to-feet order of an outfit column.
@@ -215,7 +218,7 @@ final class GearOrder
 				List<T> left = new ArrayList<>();
 				for (T item : entry.getValue())
 				{
-					if (!used.contains(item))
+					if (!used.contains(item) && !gear.optional(item))
 					{
 						left.add(item);
 					}
@@ -234,6 +237,17 @@ final class GearOrder
 		}
 		else
 		{
+			// No outfits to wear another style's gear: it shows only where it tops its slot.
+			for (List<T> slotItems : bySlot.values())
+			{
+				for (int i = slotItems.size() - 1; i > 0; i--)
+				{
+					if (gear.optional(slotItems.get(i)))
+					{
+						slotItems.remove(i);
+					}
+				}
+			}
 			grid = assignTiers(bySlot, COLUMN_ORDER, gear::set);
 		}
 

@@ -16,6 +16,8 @@ final class Slot
 	final boolean ghost;
 	// For a ghost, the rule that added it; null otherwise.
 	final String pattern;
+	// A copy of another combat style's gear that shows only if one of this style's outfits wears it.
+	final boolean hybrid;
 
 	Slot(Widget widget, int index, int itemId, int quantity, String name, String category)
 	{
@@ -24,13 +26,14 @@ final class Slot
 
 	Slot(Widget widget, int index, int itemId, int quantity, String name, String category, boolean copy)
 	{
-		this(widget, index, itemId, quantity, name, category, copy, null);
+		this(widget, index, itemId, quantity, name, category, copy, null, false);
 	}
 
 	private Slot(Widget widget, int index, int itemId, int quantity, String name, String category, boolean copy,
-		String pattern)
+		String pattern, boolean hybrid)
 	{
 		this.copy = copy;
+		this.hybrid = hybrid;
 		this.ghost = pattern != null;
 		this.pattern = pattern;
 		this.widget = widget;
@@ -47,6 +50,14 @@ final class Slot
 	 */
 	static Slot ghost(int itemId, String name, String category, String pattern)
 	{
-		return new Slot(null, Integer.MAX_VALUE, itemId, 0, name, category, true, pattern);
+		return new Slot(null, Integer.MAX_VALUE, itemId, 0, name, category, true, pattern, false);
+	}
+
+	/**
+	 * A copy of {@code s}, gear from another combat style, for {@code category}'s outfits to wear if it helps them.
+	 */
+	static Slot hybrid(Slot s, String category)
+	{
+		return new Slot(s.widget, s.index, s.itemId, s.quantity, s.name, category, true, null, true);
 	}
 }

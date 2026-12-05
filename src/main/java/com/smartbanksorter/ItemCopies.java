@@ -107,9 +107,11 @@ class ItemCopies
 	}
 
 	/**
-	 * Gear useful to several styles (barrows gloves, fire cape) lives in one category. Show a faded copy in
-	 * each other combat style where it beats everything that style already has in that slot. Copies count too,
-	 * so teleport gear copied into its best style (a charged glory in Melee) can reach the others.
+	 * Gear useful to several styles (barrows gloves, fire cape, Aranea boots) lives in one category. Every piece
+	 * that adds damage in another combat style gets a hybrid copy there; the outfits drop the ones none of them
+	 * wear, so a copy only shows where it is some weapon's best pick (Aranea boots under the whip, after Dragon
+	 * boots went to the fang). A blessing gets a plain copy where it beats the style's best blessing. Copies count
+	 * too, so teleport gear copied into its best style (a charged glory in Melee) can reach the others.
 	 */
 	void addHybridCopies(Map<String, List<Slot>> groups)
 	{
@@ -121,19 +123,20 @@ class ItemCopies
 				continue;
 			}
 
-			Map<Integer, Integer> bestBySlot = new HashMap<>();
+			int bestBlessing = 0;
 			Set<Integer> shown = new HashSet<>();
 			for (Slot s : styleSlots)
 			{
 				shown.add(s.itemId);
 				ItemEquipmentStats e = equipmentOf.apply(s);
-				if (e != null)
+				if (e != null && e.getSlot() == EquipmentInventorySlot.AMMO.getSlotIdx())
 				{
-					bestBySlot.merge(e.getSlot(), GearOrder.score(style, e), Math::max);
+					bestBlessing = Math.max(bestBlessing, GearOrder.score(style, e));
 				}
 			}
 
-			Map<Integer, Slot> candidates = new HashMap<>();
+			Slot blessing = null;
+			List<Slot> hybrids = new ArrayList<>();
 			for (String other : Categories.COMBAT_STYLES)
 			{
 				if (other.equals(style) || !groups.containsKey(other))
@@ -143,24 +146,34 @@ class ItemCopies
 				for (Slot s : groups.get(other))
 				{
 					ItemEquipmentStats e = equipmentOf.apply(s);
-					boolean blessing = e != null && e.getSlot() == EquipmentInventorySlot.AMMO.getSlotIdx();
-					if (shown.contains(s.itemId) || e == null || e.getSlot() == EquipmentInventorySlot.WEAPON.getSlotIdx()
-						|| (!blessing && GearOrder.offence(style, e) <= 0))
+					if (s.hybrid || shown.contains(s.itemId) || e == null
+						|| e.getSlot() == EquipmentInventorySlot.WEAPON.getSlotIdx())
 					{
 						continue;
 					}
-					int score = GearOrder.score(style, e);
-					Slot current = candidates.get(e.getSlot());
-					if (score > bestBySlot.getOrDefault(e.getSlot(), 0)
-						&& (current == null || score > GearOrder.score(style, equipmentOf.apply(current))))
+					if (e.getSlot() == EquipmentInventorySlot.AMMO.getSlotIdx())
 					{
-						candidates.put(e.getSlot(), s);
+						int score = GearOrder.score(style, e);
+						if (score > bestBlessing && (blessing == null || score > GearOrder.score(style, equipmentOf.apply(blessing))))
+						{
+							blessing = s;
+						}
+					}
+					else if (GearOrder.offence(style, e) > 0)
+					{
+						shown.add(s.itemId);
+						hybrids.add(s);
 					}
 				}
 			}
-			for (Slot s : candidates.values())
+			if (blessing != null)
 			{
-				styleSlots.add(new Slot(s.widget, s.index, s.itemId, s.quantity, s.name, style, true));
+				styleSlots.add(new Slot(blessing.widget, blessing.index, blessing.itemId, blessing.quantity, blessing.name,
+					style, true));
+			}
+			for (Slot s : hybrids)
+			{
+				styleSlots.add(Slot.hybrid(s, style));
 			}
 		}
 	}

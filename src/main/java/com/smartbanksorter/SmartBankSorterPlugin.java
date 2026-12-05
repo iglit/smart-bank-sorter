@@ -1495,6 +1495,12 @@ public class SmartBankSorterPlugin extends Plugin
 			{
 				return gearSets.match(s.itemId, s.name);
 			}
+
+			@Override
+			public boolean optional(Slot s)
+			{
+				return s.hybrid;
+			}
 		};
 	}
 
@@ -1509,6 +1515,11 @@ public class SmartBankSorterPlugin extends Plugin
 	 * Combat outfits, which are the slow part of a layout. They only change with the category's items, the
 	 * player's levels and a few settings, so recent results are kept as item ids and reused on later layouts.
 	 */
+	private static String gearKey(Slot s)
+	{
+		return s.itemId + (s.hybrid ? "h" : s.copy ? "c" : "");
+	}
+
 	private List<List<Slot>> gearRows(String category, List<Slot> slots, Comparator<Slot> comparator)
 	{
 		boolean columns = config.outfitLayout() == SmartBankSorterConfig.OutfitLayout.COLUMNS;
@@ -1516,7 +1527,7 @@ public class SmartBankSorterPlugin extends Plugin
 		Map<String, Slot> byKey = new HashMap<>();
 		for (Slot s : slots)
 		{
-			byKey.put(s.itemId + (s.copy ? "c" : ""), s);
+			byKey.put(gearKey(s), s);
 		}
 		List<String> items = new ArrayList<>(byKey.keySet());
 		Collections.sort(items);
@@ -1535,7 +1546,7 @@ public class SmartBankSorterPlugin extends Plugin
 				List<String> ids = new ArrayList<>();
 				for (Slot s : row)
 				{
-					ids.add(s == null ? null : s.itemId + (s.copy ? "c" : ""));
+					ids.add(s == null ? null : gearKey(s));
 				}
 				cached.add(ids);
 			}
