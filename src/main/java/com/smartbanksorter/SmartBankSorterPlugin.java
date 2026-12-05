@@ -336,9 +336,11 @@ public class SmartBankSorterPlugin extends Plugin
 				});
 			return;
 		}
+		// Any of the item's own entries will do. Not its Examine by name: menu plugins (Improved Right-Clicks) can hide
+		// it or colour the option before the menu opens.
 		for (MenuEntry entry : event.getMenuEntries())
 		{
-			if (entry.getParam1() == InterfaceID.Bankmain.ITEMS && "Examine".equals(entry.getOption()) && entry.getItemId() > 0)
+			if (entry.getParam1() == InterfaceID.Bankmain.ITEMS && entry.getItemId() > 0 && entry.getItemId() != ItemID.BANK_FILLER)
 			{
 				moveToMenu.addMenu(entry.getItemId());
 				return;
