@@ -9,7 +9,8 @@ import net.runelite.client.config.ConfigManager;
 import net.runelite.client.util.Text;
 
 /**
- * The custom rules (items moved and items also shown), category order, tabs and collapsed categories, edited together
+ * The custom rules (items moved and items also shown), category order, tabs, collapsed categories and the order items
+ * were dragged into, edited together
  * by the category editor. The
  * settings stay plain text: each edit rewrites only the lines it touches, so hand-written lines and comments stay as
  * they were.
@@ -21,20 +22,29 @@ final class CategorySettings
 	private final String savedOrder;
 	private final String savedTabs;
 	private final String savedCollapsed;
+	private final String savedArranged;
 	private final Lines rules;
 	private final Lines alsoShow;
 	private final Lines tabs;
 	private final List<String> collapsed;
+	private final ItemArrangement arranged;
 	private List<String> order;
 	private boolean orderChanged;
 
 	CategorySettings(String rules, String alsoShow, String order, String tabs, String collapsed)
+	{
+		this(rules, alsoShow, order, tabs, collapsed, "");
+	}
+
+	CategorySettings(String rules, String alsoShow, String order, String tabs, String collapsed, String arranged)
 	{
 		savedRules = rules;
 		savedAlsoShow = alsoShow;
 		savedOrder = order;
 		savedTabs = tabs;
 		savedCollapsed = collapsed;
+		savedArranged = arranged;
+		this.arranged = ItemArrangement.parse(arranged);
 		this.rules = new Lines(rules);
 		this.alsoShow = new Lines(alsoShow);
 		this.tabs = new Lines(tabs);
@@ -45,7 +55,7 @@ final class CategorySettings
 	static CategorySettings load(SmartBankSorterConfig config)
 	{
 		return new CategorySettings(config.customRules(), config.alsoShow(), config.categoryOrder(), config.tabGroups(),
-			config.collapsed());
+			config.collapsed(), config.arrangedItems());
 	}
 
 	/**
@@ -197,6 +207,7 @@ final class CategorySettings
 		order.set(order.indexOf(from), to);
 		orderChanged = true;
 		collapsed.replaceAll(c -> c.equals(from) ? to : c);
+		arranged.rename(from, to);
 	}
 
 	/**
@@ -210,6 +221,7 @@ final class CategorySettings
 		order.remove(name);
 		orderChanged = true;
 		collapsed.remove(name);
+		arranged.reset(name);
 	}
 
 	void move(String category, int index)
@@ -257,6 +269,26 @@ final class CategorySettings
 	}
 
 	/**
+	 * Whether items were dragged into an order of the user's own in this category.
+	 */
+	boolean hasOwnOrder(String category)
+	{
+		return arranged.has(category);
+	}
+
+	// Back to the usual order within the category.
+	void resetOrder(String category)
+	{
+		arranged.reset(category);
+	}
+
+	String arrangedText()
+	{
+		String text = arranged.text();
+		return text.equals(ItemArrangement.parse(savedArranged).text()) ? savedArranged : text;
+	}
+
+	/**
 	 * Writes the settings that changed; the plugin re-sorts the bank as each one does.
 	 */
 	void save(ConfigManager configManager)
@@ -266,6 +298,7 @@ final class CategorySettings
 		save(configManager, SmartBankSorterConfig.ORDER_KEY, savedOrder, orderText());
 		save(configManager, SmartBankSorterConfig.TABS_KEY, savedTabs, tabsText());
 		save(configManager, SmartBankSorterConfig.COLLAPSED_KEY, savedCollapsed, collapsedText());
+		save(configManager, SmartBankSorterConfig.ARRANGED_KEY, savedArranged, arrangedText());
 	}
 
 	private static void save(ConfigManager configManager, String key, String saved, String text)

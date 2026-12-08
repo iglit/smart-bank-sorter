@@ -81,6 +81,7 @@ final class CategoryEditor
 	private int dragFrom = -1;
 	private JLabel title;
 	private JLabel kind;
+	private JButton resetOrder;
 	private JButton rename;
 	private JButton delete;
 	private JComboBox<String> tabBox;
@@ -159,7 +160,8 @@ final class CategoryEditor
 
 	private static String signature(CategorySettings s)
 	{
-		return s.rulesText() + "\0" + s.alsoShowText() + "\0" + s.orderText() + "\0" + s.tabsText();
+		return s.rulesText() + "\0" + s.alsoShowText() + "\0" + s.orderText() + "\0" + s.tabsText() + "\0"
+			+ s.arrangedText();
 	}
 
 	private void edit(Consumer<CategorySettings> change)
@@ -250,15 +252,21 @@ final class CategoryEditor
 		names.add(kind);
 		top.add(names, BorderLayout.CENTER);
 
+		resetOrder = new JButton("Reset order");
+		resetOrder.setToolTipText("Go back to the usual order. To change the order, drag items onto each other in the"
+			+ " bank.");
+		resetOrder.addActionListener(e -> edit(s -> s.resetOrder(selected)));
 		rename = new JButton("Rename");
 		rename.addActionListener(e -> renameCategory());
 		delete = new JButton("Delete");
 		delete.addActionListener(e -> deleteCategory());
 		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
 		buttons.setOpaque(false);
+		buttons.add(resetOrder);
 		buttons.add(rename);
 		buttons.add(delete);
-		// Hidden for built-in categories; the header keeps its height so the columns below don't jump.
+		// Rename and Delete are hidden for built-in categories, Reset order unless the category has an order of the
+		// user's own; the header keeps its height so the columns below don't jump.
 		buttons.setPreferredSize(buttons.getPreferredSize());
 		top.add(buttons, BorderLayout.EAST);
 		header.add(top, BorderLayout.NORTH);
@@ -383,7 +391,9 @@ final class CategoryEditor
 	{
 		boolean custom = !CategorySettings.isBuiltIn(selected);
 		title.setText(selected);
-		kind.setText(custom ? "Your category" : "Built-in category");
+		boolean ownOrder = settings.hasOwnOrder(selected);
+		kind.setText((custom ? "Your category" : "Built-in category") + (ownOrder ? " · in your own order" : ""));
+		resetOrder.setVisible(ownOrder);
 		rename.setVisible(custom);
 		delete.setVisible(custom);
 

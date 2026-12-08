@@ -15,6 +15,7 @@ public interface SmartBankSorterConfig extends Config
 	String ORDER_KEY = "categoryOrder";
 	String TABS_KEY = "tabGroupsV3";
 	String COLLAPSED_KEY = "collapsed";
+	String ARRANGED_KEY = "arrangedItems";
 	String TAB_ORDER_KEY = "tabOrder";
 	String OPEN_TAB_KEY = "openTab";
 	// Per account: what RecentDeposits keeps.
@@ -459,6 +460,18 @@ public interface SmartBankSorterConfig extends Config
 		hidden = true
 	)
 	default String collapsed()
+	{
+		return "";
+	}
+
+	// The order the user dragged items into, per category: see ItemArrangement.
+	@ConfigItem(
+		keyName = ARRANGED_KEY,
+		name = "",
+		description = "",
+		hidden = true
+	)
+	default String arrangedItems()
 	{
 		return "";
 	}

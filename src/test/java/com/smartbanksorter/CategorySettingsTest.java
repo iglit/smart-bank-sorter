@@ -1,8 +1,10 @@
 package com.smartbanksorter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -71,6 +73,28 @@ public class CategorySettingsTest
 		assertEquals("Combat", s.tabOf("PvM"));
 		assertEquals(Collections.emptyList(), s.items("Bossing"));
 		assertEquals("PvM,Food", s.collapsedText());
+	}
+
+	@Test
+	public void theDraggedOrderFollowsARenameAndGoesWithADelete()
+	{
+		CategorySettings s = new CategorySettings("Bossing: x", "", "Bossing", "", "", "Bossing: 1, 2\nMining: 3");
+		assertEquals("Bossing: 1, 2\nMining: 3", s.arrangedText());
+		s.rename("Bossing", "PvM");
+		assertEquals("Mining: 3\nPvM: 1, 2", s.arrangedText());
+		s.delete("PvM");
+		assertEquals("Mining: 3", s.arrangedText());
+	}
+
+	@Test
+	public void resetOrderForgetsOnlyThatCategorysOrder()
+	{
+		CategorySettings s = new CategorySettings("", "", "", "", "", "Crafting: 1, 2\nMining: 3");
+		assertTrue(s.hasOwnOrder("Crafting"));
+		assertFalse(s.hasOwnOrder("Smithing"));
+		s.resetOrder("Crafting");
+		assertFalse(s.hasOwnOrder("Crafting"));
+		assertEquals("Mining: 3", s.arrangedText());
 	}
 
 	@Test

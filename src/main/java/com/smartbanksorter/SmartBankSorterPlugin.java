@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -163,6 +164,15 @@ public class SmartBankSorterPlugin extends Plugin
 	private UserRules alsoShow;
 	private List<String> categoryOrder;
 	private final Set<String> collapsed = new HashSet<>();
+	// The order the user dragged items into, per category.
+	private ItemArrangement arrangement = ItemArrangement.parse("");
+	// Slots laid out by the plain order, which a drag can rearrange; the rest have layouts of their own.
+	private final Set<Slot> arrangeable = new HashSet<>();
+	// In the last layout, by bank item widget index: the arrangeable slot shown there and its category.
+	private final Map<Integer, Slot> arrangeableAt = new HashMap<>();
+	private final Map<Integer, String> arrangeableCategoryAt = new HashMap<>();
+	// In the last layout: each category's arrangeable items, as shown top to bottom.
+	private final Map<String, Set<Integer>> shownOrder = new HashMap<>();
 	// Categories with a header in the last layout, in order: what Collapse all and Expand all act on.
 	private List<String> headedCategories = Collections.emptyList();
 	private final Map<Integer, String> categoryCache = new HashMap<>();
@@ -281,9 +291,10 @@ public class SmartBankSorterPlugin extends Plugin
 			return;
 		}
 		if (SmartBankSorterConfig.RULES_KEY.equals(event.getKey()) || SmartBankSorterConfig.ALSO_SHOW_KEY.equals(event.getKey())
-			|| SmartBankSorterConfig.ORDER_KEY.equals(event.getKey()) || SmartBankSorterConfig.TABS_KEY.equals(event.getKey()))
+			|| SmartBankSorterConfig.ORDER_KEY.equals(event.getKey()) || SmartBankSorterConfig.TABS_KEY.equals(event.getKey())
+			|| SmartBankSorterConfig.ARRANGED_KEY.equals(event.getKey()))
 		{
-			// Move to or Add to, or the text settings: the category editor shows them if it's open.
+			// Move to or Add to, a drag in the bank, or the text settings: the category editor shows them if it's open.
 			SwingUtilities.invokeLater(categoryEditor::reload);
 		}
 		// On the client thread: the config panel changes settings from the Swing thread, mid-layout for all we know.
@@ -472,9 +483,10 @@ public class SmartBankSorterPlugin extends Plugin
 		}
 	}
 
-	// Items are only moved visually, so dropping one on another would swap real bank slots the user can't see. Other
-	// drops still go through: onto a Bank Tags tag tab to tag the item, or onto a bank tab. A copy sits in an empty
-	// slot, so it may only be dropped on a tag tab (Bank Tags' tabs are in the items container).
+	// Items are only moved visually, so dropping one on another would swap real bank slots the user can't see: it
+	// moves the item there in the sorted bank instead, if both are in the same category. Other drops still go
+	// through: onto a Bank Tags tag tab to tag the item, or onto a bank tab. A copy sits in an empty slot, so it may
+	// only be dropped on a tag tab (Bank Tags' tabs are in the items container).
 	@Subscribe
 	public void onWidgetDrag(WidgetDrag event)
 	{
@@ -487,9 +499,29 @@ public class SmartBankSorterPlugin extends Plugin
 		if (draggedOn.getId() == InterfaceID.Bankmain.ITEMS
 			|| itemCopies.isCopy(dragged) && draggedOn.getId() != InterfaceID.Bankmain.ITEMS_CONTAINER)
 		{
+			// WidgetDrag comes every cycle of the drag; the one with the mouse button up is the drop.
+			if (draggedOn.getId() == InterfaceID.Bankmain.ITEMS && client.getMouseCurrentButton() == 0)
+			{
+				rearrange(dragged.getIndex(), draggedOn.getIndex());
+			}
 			// Nulling the drop target is the only way to cancel a drop; Bank Tags does the same.
 			client.setDraggedOnWidget(null);
 		}
+	}
+
+	// The item in one bank slot dropped on the item in another: it takes that item's place in its category.
+	private void rearrange(int from, int to)
+	{
+		Slot dragged = arrangeableAt.get(from);
+		Slot target = arrangeableAt.get(to);
+		String category = arrangeableCategoryAt.get(from);
+		if (dragged == null || target == null || !category.equals(arrangeableCategoryAt.get(to)))
+		{
+			return;
+		}
+		arrangement.move(category, shownOrder.get(category), dragged.itemId, target.itemId);
+		configManager.setConfiguration(SmartBankSorterConfig.GROUP, SmartBankSorterConfig.ARRANGED_KEY,
+			arrangement.text());
 	}
 
 	@Subscribe
@@ -873,6 +905,7 @@ public class SmartBankSorterPlugin extends Plugin
 
 		collapsed.clear();
 		collapsed.addAll(splitList(config.collapsed()));
+		arrangement = ItemArrangement.parse(config.arrangedItems());
 	}
 
 	// "Name|heal" lines, keyed by lower-case name.
@@ -1060,6 +1093,10 @@ public class SmartBankSorterPlugin extends Plugin
 		int copies = 0;
 		itemCopies.clearTargets();
 		itemCopies.setSpares(spares);
+		arrangeable.clear();
+		arrangeableAt.clear();
+		arrangeableCategoryAt.clear();
+		shownOrder.clear();
 		Map<String, Integer> tabIcons = tabsWithItems(groups);
 		checkFocus(tabIcons);
 
@@ -1180,6 +1217,12 @@ public class SmartBankSorterPlugin extends Plugin
 					w.setOriginalX(START_X + (i % COLUMNS) * PITCH_X);
 					w.setOriginalY(y + (i / COLUMNS) * PITCH_Y);
 					w.revalidate();
+					if (arrangeable.contains(slot))
+					{
+						arrangeableAt.put(w.getIndex(), slot);
+						arrangeableCategoryAt.put(w.getIndex(), category);
+						shownOrder.computeIfAbsent(category, k -> new LinkedHashSet<>()).add(slot.itemId);
+					}
 				}
 				if (!isCollapsed && !filteredOut)
 				{
@@ -1369,6 +1412,7 @@ public class SmartBankSorterPlugin extends Plugin
 		header.setOriginalHeight(height);
 		header.setName(ColorUtil.wrapWithColorTag(category, config.headerColor()));
 		header.setAction(0, isCollapsed ? "Expand" : "Collapse");
+		header.setAction(3, arrangement.has(category) ? "Reset order" : null);
 		header.setHasListener(true);
 		header.setOnOpListener((JavaScriptCallback) e -> onHeaderOp(category, e.getOp()));
 		header.setHidden(false);
@@ -1616,7 +1660,8 @@ public class SmartBankSorterPlugin extends Plugin
 				return rows;
 			}
 		}
-		slots.sort(comparator);
+		slots.sort(arrangement.comparator(category, s -> s.itemId, comparator));
+		arrangeable.addAll(slots);
 		return Collections.singletonList(slots);
 	}
 
@@ -1676,11 +1721,16 @@ public class SmartBankSorterPlugin extends Plugin
 		itemCopies.clearTargets();
 	}
 
-	// Op 1 is the header's own Collapse or Expand, ops 2 and 3 Collapse all and Expand all.
+	// Op 1 is the header's own Collapse or Expand, ops 2 and 3 Collapse all and Expand all, op 4 Reset order.
 	private void onHeaderOp(String category, int op)
 	{
 		switch (op)
 		{
+			case 4:
+				arrangement.reset(category);
+				configManager.setConfiguration(SmartBankSorterConfig.GROUP, SmartBankSorterConfig.ARRANGED_KEY,
+					arrangement.text());
+				return;
 			case 2:
 				collapsed.addAll(headedCategories);
 				break;
