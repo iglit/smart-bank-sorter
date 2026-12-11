@@ -10,6 +10,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1570,10 +1571,19 @@ public class SmartBankSorterPlugin extends Plugin
 	{
 		boolean columns = config.outfitLayout() == SmartBankSorterConfig.OutfitLayout.COLUMNS;
 		DpsCalc.Levels levels = combatLevels();
+		// Two slots can hold one item: an item with charges can sit beside its own placeholder, or in two slots.
+		// Each gets a key of its own, or one would be left out of the rows and stay where the game put it.
 		Map<String, Slot> byKey = new HashMap<>();
+		Map<Slot, String> keyOf = new IdentityHashMap<>();
 		for (Slot s : slots)
 		{
-			byKey.put(gearKey(s), s);
+			String k = gearKey(s);
+			for (int n = 2; byKey.containsKey(k); n++)
+			{
+				k = gearKey(s) + "#" + n;
+			}
+			byKey.put(k, s);
+			keyOf.put(s, k);
 		}
 		List<String> items = new ArrayList<>(byKey.keySet());
 		Collections.sort(items);
@@ -1592,7 +1602,7 @@ public class SmartBankSorterPlugin extends Plugin
 				List<String> ids = new ArrayList<>();
 				for (Slot s : row)
 				{
-					ids.add(s == null ? null : gearKey(s));
+					ids.add(s == null ? null : keyOf.get(s));
 				}
 				cached.add(ids);
 			}
