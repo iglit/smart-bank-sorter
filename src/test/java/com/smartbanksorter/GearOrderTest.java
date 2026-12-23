@@ -401,6 +401,29 @@ public class GearOrderTest
 	}
 
 	@Test
+	public void aSetAnotherWeaponTakesForNoBonusIsSplit()
+	{
+		// Wiki stats. The macuahuitl would keep Blood moon together, but the whip out-damages it and takes the set with
+		// no bonus. So the pieces are single pieces: the fang gets the tassets rather than the Eclipse ones.
+		stats.put("Osmumten's fang", melee(EquipmentInventorySlot.WEAPON, 105, 75, 0, 103, 5, false));
+		stats.put("Abyssal whip", melee(EquipmentInventorySlot.WEAPON, 0, 82, 0, 82, 4, false));
+		stats.put("Dragon defender", melee(EquipmentInventorySlot.SHIELD, 25, 24, 23, 6, 0, false));
+		stats.put("Rune defender", melee(EquipmentInventorySlot.SHIELD, 20, 19, 18, 5, 0, false));
+		stats.put("Blood moon macuahuitl", melee(EquipmentInventorySlot.WEAPON, -4, 0, 60, 40, 4, true));
+		stats.put("Neitiznot faceguard", melee(EquipmentInventorySlot.HEAD, 0, 0, 0, 6, 0, false));
+		stats.put("Fighter torso", melee(EquipmentInventorySlot.BODY, 0, 0, 0, 4, 0, false));
+		stats.put("Eclipse moon tassets", melee(EquipmentInventorySlot.LEGS, 0, 0, 0, 1, 0, false));
+		stats.put("Blood moon helm", melee(EquipmentInventorySlot.HEAD, 0, 0, 0, 4, 0, false));
+		stats.put("Blood moon chestplate", melee(EquipmentInventorySlot.BODY, 0, 0, 0, 4, 0, false));
+		stats.put("Blood moon tassets", melee(EquipmentInventorySlot.LEGS, 0, 0, 0, 2, 0, false));
+		List<List<String>> order = order(true, "Blood moon macuahuitl", "Abyssal whip", "Osmumten's fang",
+			"Eclipse moon tassets", "Blood moon tassets", "Blood moon helm", "Blood moon chestplate", "Fighter torso",
+			"Neitiznot faceguard", "Dragon defender", "Rune defender");
+		assertEquals("Osmumten's fang", order.get(0).get(0));
+		assertTrue(order.toString(), order.stream().anyMatch(row -> row.get(0).equals("Blood moon tassets")));
+	}
+
+	@Test
 	public void aSetWithNoBonusIsJustPieces()
 	{
 		// Without its weapon, Blood moon has no bonus to keep it together: its chestplate beats the rune platebody on

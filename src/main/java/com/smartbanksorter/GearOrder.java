@@ -136,7 +136,9 @@ final class GearOrder
 		if (!weapons.isEmpty())
 		{
 			outfits.keepSets(weapons);
-			Function<T, String> keptSet = t -> outfits.keeps(gear.set(t)) ? gear.set(t) : null;
+			// Taken before any set is split: two pieces of one still earn a weapon its column, and sit together when spare.
+			Set<String> keptSets = new HashSet<>(outfits.kept);
+			Function<T, String> keptSet = t -> keptSets.contains(gear.set(t)) ? gear.set(t) : null;
 			// Weapons by the damage of their best outfit from everything owned; ones the player can't wield yet last.
 			Map<T, Double> damage = new HashMap<>();
 			for (T weapon : weapons)
@@ -151,9 +153,10 @@ final class GearOrder
 
 			// Each weapon, in that order, gets the best outfit from what's left.
 			Set<T> used = new HashSet<>();
+			List<Map<Integer, T>> worn = outfits.assign(weapons);
 			for (int i = 0; i < weapons.size(); i++)
 			{
-				for (Map.Entry<Integer, T> piece : outfits.best(weapons.get(i), used).entrySet())
+				for (Map.Entry<Integer, T> piece : worn.get(i).entrySet())
 				{
 					List<T> slotColumn = grid.computeIfAbsent(piece.getKey(), k -> new ArrayList<>());
 					while (slotColumn.size() <= i)
@@ -429,8 +432,9 @@ final class GearOrder
 	 * Owned sets (two or more pieces of one {@link Gear#set}) stay together only if their bonus pays: for some weapon,
 	 * wearing the set beats the best outfit of single pieces. Those go into an outfit whole, their best piece per
 	 * slot, or not at all. Weapons pick in order of strength, so such a set goes to the strongest weapon it does the
-	 * most for (Blue moon armour with the eye of Ayak), else its own weapon (Dharok's greataxe) wears it. The pieces
-	 * of other sets are single pieces like any other. Ranged weapons also take the strongest owned ammo they can fire.
+	 * most for (Blue moon armour with the eye of Ayak), else its own weapon (Dharok's greataxe) wears it. A set that
+	 * ends up on another weapon for no bonus is split after all if that makes an outfit stronger. The pieces of split
+	 * sets are single pieces like any other. Ranged weapons also take the strongest owned ammo they can fire.
 	 */
 	private static final class Outfits<T>
 	{
@@ -476,7 +480,8 @@ final class GearOrder
 		/**
 		 * Keeps together the owned sets whose bonus pays: for some weapon, wearing the set does more damage than the
 		 * best outfit of single pieces, theirs included. A set whose own weapon is owned is kept too, as not every
-		 * set effect is modelled (Dharok's, Verac's...). The other sets' pieces are single pieces from then on.
+		 * set effect is modelled (Dharok's, Verac's...), though {@link #assign} may still split it. The other
+		 * sets' pieces are single pieces from then on.
 		 */
 		void keepSets(List<T> weapons)
 		{
@@ -509,6 +514,94 @@ final class GearOrder
 			}
 			kept.addAll(keep);
 			shortlist();
+		}
+
+		/**
+		 * Each weapon's outfit, picked in the order given. A set another weapon than its own wears for no bonus is
+		 * split if that makes an outfit stronger: Blood moon kept for the dual macuahuitl, but taken by the whip,
+		 * gives the fang its tassets.
+		 */
+		List<Map<Integer, T>> assign(List<T> weapons)
+		{
+			List<Map<Integer, T>> outfits = pick(weapons);
+			for (String name : new ArrayList<>(kept))
+			{
+				if (!wornForNoBonus(name, weapons, outfits))
+				{
+					continue;
+				}
+				kept.remove(name);
+				shortlist();
+				List<Map<Integer, T>> split = pick(weapons);
+				if (stronger(weapons, split, outfits))
+				{
+					outfits = split;
+				}
+				else
+				{
+					kept.add(name);
+					shortlist();
+				}
+			}
+			return outfits;
+		}
+
+		private List<Map<Integer, T>> pick(List<T> weapons)
+		{
+			List<Map<Integer, T>> outfits = new ArrayList<>();
+			Set<T> used = new HashSet<>();
+			for (T weapon : weapons)
+			{
+				Map<Integer, T> outfit = best(weapon, used);
+				outfits.add(outfit);
+				used.addAll(outfit.values());
+			}
+			return outfits;
+		}
+
+		/** Whether a weapon other than the set's own wears it, and would do as much damage with single pieces. */
+		private boolean wornForNoBonus(String name, List<T> weapons, List<Map<Integer, T>> outfits)
+		{
+			Set<T> used = new HashSet<>();
+			for (int i = 0; i < weapons.size(); i++)
+			{
+				T weapon = weapons.get(i);
+				Map<Integer, T> outfit = outfits.get(i);
+				if (outfit.values().stream().anyMatch(t -> name.equals(gear.set(t))))
+				{
+					if (name.equals(gear.set(weapon)))
+					{
+						return false;
+					}
+					kept.remove(name);
+					shortlist();
+					double single = round(damage(weapon, best(weapon, used)));
+					kept.add(name);
+					shortlist();
+					return single >= round(damage(weapon, outfit));
+				}
+				used.addAll(outfit.values());
+			}
+			return false;
+		}
+
+		/** Whether the first weapon whose outfit differs in damage, or else in offence, does better. */
+		private boolean stronger(List<T> weapons, List<Map<Integer, T>> outfits, List<Map<Integer, T>> than)
+		{
+			for (int i = 0; i < weapons.size(); i++)
+			{
+				int damage = Double.compare(round(damage(weapons.get(i), outfits.get(i))),
+					round(damage(weapons.get(i), than.get(i))));
+				if (damage != 0)
+				{
+					return damage > 0;
+				}
+				if (strongerOutfit(outfits.get(i), than.get(i)) || strongerOutfit(than.get(i), outfits.get(i)))
+				{
+					return strongerOutfit(outfits.get(i), than.get(i));
+				}
+			}
+			return false;
 		}
 
 		boolean keeps(String set)
